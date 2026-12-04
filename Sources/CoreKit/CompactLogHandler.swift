@@ -28,7 +28,7 @@ public struct CompactLogHandler: LogHandler {
         fields.merge(LogContext.metadata) { $1 }
         fields.merge(metadataProvider?.get() ?? [:]) { $1 }
         fields.merge(event.metadata ?? [:]) { $1 }
-        if let error = event.error, fields["error"] == nil { fields["error"] = "\(error)" }
+        if let error = event.error, fields["error"] == nil { fields["error"] = .string(errorDescription(error)) }
 
         let line = Self.line(at: Date(), level: event.level, label: label, message: event.message.description, fields: fields)
         // One write per line, so lines of concurrent tasks don't mix and nothing waits in a buffer.

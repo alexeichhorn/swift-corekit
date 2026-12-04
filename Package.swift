@@ -34,11 +34,14 @@ let package = Package(
         .target(
             name: "CoreKit",
             dependencies: [
+                "CCoreKitErrorTrace",
                 "CoreKitMacros",
                 .product(name: "Configuration", package: "swift-configuration"),
                 .product(name: "Logging", package: "swift-log"),
             ]
         ),
+        // Sets the Swift runtime's `_swift_willThrow` hook, which Swift code cannot name.
+        .target(name: "CCoreKitErrorTrace"),
         // Reads the ELF section the route macros write to; macOS uses dyld instead.
         .target(name: "CCoreKitRoutes"),
         .target(

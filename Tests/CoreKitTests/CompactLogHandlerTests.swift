@@ -49,3 +49,19 @@ import Testing
     #expect(output.hasSuffix(" INFO order-api: Shipped order carrier=post order_id=42\n"))
     #expect(!output.contains("Packing order"))
 }
+
+/// An event's error becomes the `error` field, written as `errorDescription` gives it: with the details that only
+/// its debug description has.
+@Test func handlerWritesTheErrorOfAnEventAsItsErrorDescription() async {
+    let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
+        struct QueryFailed: Error, CustomStringConvertible, CustomDebugStringConvertible {
+            var description: String { "query failed" }
+            var debugDescription: String { "query failed: relation \"orders\" does not exist" }
+        }
+        let logger = Logger(label: "order-api") { CompactLogHandler(label: $0, logLevel: .info) }
+        logger.error("Order failed", error: QueryFailed())
+    }
+    let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self).replacing(/\u{1B}\[[0-9;]*m/, with: "")
+
+    #expect(output.hasSuffix("ERROR order-api: Order failed error=query failed: relation \"orders\" does not exist\n"))
+}

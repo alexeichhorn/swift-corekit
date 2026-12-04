@@ -11,7 +11,8 @@ public struct ContextError: Error, CustomStringConvertible {
 
     public var description: String {
         guard let cause else { return message }
-        return "\(message): \(errorDescription(cause))"
+        // Without the cause's trace, which `errorDescription` puts once in front of the whole chain.
+        return "\(message): \(String(reflecting: cause))"
     }
 }
 
@@ -31,6 +32,11 @@ nonisolated(nonsending) public func withContext<Value>(
 
 /// The text of an error for logs and stored messages. It prefers an error's debug description, because some errors,
 /// such as PostgresNIO's, keep the details out of their plain description.
+///
+/// After ``ErrorTrace/install()`` it starts with the calls that led to the throw:
+/// `OrderService.submit (OrderService.swift:24) -> Warehouse.reserve (Warehouse.swift:10): out of stock`.
 public func errorDescription(_ error: any Error) -> String {
-    String(reflecting: error)
+    let description = String(reflecting: error)
+    guard let callChain = ErrorTrace.callChain(of: error) else { return description }
+    return "\(callChain): \(description)"
 }
