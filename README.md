@@ -183,14 +183,28 @@ do {
   with the file and line it had reached. `CompactLogHandler` writes the `error:` of a log call the same way.
 - The trace is the one of the first throw. Throwing the error again keeps it, and a `ContextError` shows the trace of
   its cause, once, in front of its messages.
-- Functions of dependencies, whose sources are in a `checkouts` directory, are left out, and so are thunks and the
-  Swift runtime. A function built without debug info appears without file and line.
-- A trace belongs to the instance that was thrown. `catch let error as OutOfStock` copies the error and leaves the
-  trace behind, so describe the `error` of a plain `catch`. An error thrown from a `throws(OutOfStock)` function has
-  no trace, and neither has `CancellationError`.
 - A throw costs one backtrace capture, a few microseconds. The symbols are looked up when an error is described:
   from milliseconds to seconds for a call chain seen for the first time, and nothing after that.
-- On macOS it needs macOS 26; before that, `install()` does nothing.
+
+### Limits
+
+An error without a trace is described as it was before, by its description alone. An error has no trace when:
+
+- It was copied. A trace belongs to the instance that was thrown, and `catch let error as OutOfStock` copies the
+  error out of it, so describe the `error` of a plain `catch`. Generic code that rethrows through a cast,
+  `throw error as! Failure`, copies it too. swift-log's `withLogger` does, so describe an error inside such a call.
+- It was thrown from a function with typed throws, `throws(OutOfStock)`.
+- It is a `CancellationError`, which is thrown often and is no failure.
+- More than 256 other errors were thrown since. Only the latest keep their trace, so describe an error soon after
+  catching it.
+- The app runs on macOS before 26, where `install()` does nothing. Linux has no such limit.
+
+A trace can also leave out part of the way:
+
+- Functions of dependencies, whose sources are in a `checkouts` directory, never appear, and neither do thunks and
+  the Swift runtime. An error thrown inside a dependency shows your calls that led to it.
+- A backtrace holds 64 frames, those of dependencies included. A deeper stack loses calls from its middle.
+- A function built without debug info appears without file and line.
 
 ## Public initializers
 
