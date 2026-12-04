@@ -198,6 +198,7 @@ An error without a trace is described as it was before, by its description alone
 - More than 256 other errors were thrown since. Only the latest keep their trace, so describe an error soon after
   catching it.
 - The app runs on macOS before 26, where `install()` does nothing. Linux has no such limit.
+- The binary was stripped of its symbols. No function in it has a name, so no error has a trace.
 
 A trace can also leave out part of the way:
 
