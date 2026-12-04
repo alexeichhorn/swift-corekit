@@ -166,6 +166,32 @@ print(errorDescription(error))  // failed to load orders: db query error: connec
 - `errorDescription` is the text to log or store for any error. It uses an error's debug description when there is
   one, because some errors, PostgresNIO's among them, keep the details out of the plain description.
 
+## Error traces
+
+```swift
+ErrorTrace.install()  // once, when the app starts
+
+do {
+    try await orders.submit(order)
+} catch {
+    logger.error("Order failed", error: error)
+    // error=OrderService.submit (OrderService.swift:24) -> Warehouse.reserve (Warehouse.swift:10): out of stock
+}
+```
+
+- After `ErrorTrace.install()`, `errorDescription` starts with the calls that led to the throw, outermost first, each
+  with the file and line it had reached. `CompactLogHandler` writes the `error:` of a log call the same way.
+- The trace is the one of the first throw. Throwing the error again keeps it, and a `ContextError` shows the trace of
+  its cause, once, in front of its messages.
+- Functions of dependencies, whose sources are in a `checkouts` directory, are left out, and so are thunks and the
+  Swift runtime. A function built without debug info appears without file and line.
+- A trace belongs to the instance that was thrown. `catch let error as OutOfStock` copies the error and leaves the
+  trace behind, so describe the `error` of a plain `catch`. An error thrown from a `throws(OutOfStock)` function has
+  no trace, and neither has `CancellationError`.
+- A throw costs one backtrace capture, a few microseconds. The symbols are looked up when an error is described:
+  from milliseconds to seconds for a call chain seen for the first time, and nothing after that.
+- On macOS it needs macOS 26; before that, `install()` does nothing.
+
 ## Public initializers
 
 ```swift
@@ -258,6 +284,9 @@ LoggingSystem.bootstrap { CompactLogHandler(label: $0, logLevel: .info) }
 
 The colours are ANSI codes and are written whether or not the output is a terminal, so a log viewer that renders
 them shows `ERROR` in red, `WARN` in yellow and `INFO` in green.
+
+`logger.error("Order failed", error: error)` adds the error as an `error` field, written as
+[`errorDescription`](#error-context) gives it.
 
 `withLogMetadata(["order_id": "42"]) { ... }` puts its metadata on every line logged inside the closure, by any
 logger and by the tasks started in it, so code that knows nothing about the order still logs its id. Calls nest.
