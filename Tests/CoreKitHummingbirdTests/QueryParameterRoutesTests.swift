@@ -129,3 +129,17 @@ func recentOrders(query: ListOrdersQuery, ids: [Int64] = []) async throws -> [St
             ])
     }
 }
+
+@GET(orderRouter, "/filtered")
+func filteredOrders(`where`: String) async throws -> [String] { [`where`] }
+
+/// The backticks of an escaped name aren't part of its key.
+@Test func anEscapedParameterNameBindsWithoutItsBackticks() async throws {
+    let router = Router()
+    try OpenAPIDocument(title: "Test", version: "1.0.0", routers: testRouters).register(on: router)
+
+    try await Application(router: router).test(.router) { client in
+        let filtered = try await client.execute(uri: "/orders/filtered?where=open", method: .get)
+        #expect(String(buffer: filtered.body) == #"["open"]"#)
+    }
+}
