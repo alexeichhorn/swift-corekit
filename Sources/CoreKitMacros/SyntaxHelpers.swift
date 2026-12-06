@@ -96,6 +96,13 @@ extension TypeSyntax {
         }
         return arguments?.arguments.first?.argument.as(TypeSyntax.self)?.trimmed
     }
+
+    /// `T` of `[T]` and `Array<T>`; `nil` for any other type, also for an alias of an array.
+    var arrayElement: TypeSyntax? {
+        if let array = self.as(ArrayTypeSyntax.self) { return array.element.trimmed }
+        guard let identifier = self.as(IdentifierTypeSyntax.self), identifier.name.text == "Array" else { return nil }
+        return identifier.genericArgumentClause?.arguments.first?.argument.as(TypeSyntax.self)?.trimmed
+    }
 }
 
 /// Swift source for a string literal, escaped as needed.

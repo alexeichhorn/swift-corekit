@@ -134,7 +134,10 @@ public struct RouteMacro: PeerMacro {
     }
 
     /// The types that bind as a query parameter by how they are written, also as an optional or an array of one.
-    private static let queryParameterTypes: Set<String> = ["String", "Int", "Int64", "Double", "Bool", "UUID"]
+    private static let queryParameterTypes: Set<String> = [
+        "String", "Bool", "UUID", "Double", "Float",
+        "Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64",
+    ]
 
     /// The `Endpoint.QueryParameter` and the expression that reads the query parameter `key`; `nil` for a parameter
     /// whose type isn't one of `queryParameterTypes`.
@@ -143,7 +146,7 @@ public struct RouteMacro: PeerMacro {
     private static func queryParameter(_ parameter: FunctionParameterSyntax, key: String) -> (documentation: String, binding: String)? {
         let type = parameter.type.trimmed
         let unwrapped = type.optionalWrapped ?? type
-        let element = unwrapped.as(ArrayTypeSyntax.self)?.element.trimmed
+        let element = unwrapped.arrayElement
         let valueType = (element ?? unwrapped).description
         guard queryParameterTypes.contains(valueType) else { return nil }
 

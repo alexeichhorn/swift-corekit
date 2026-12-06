@@ -72,7 +72,11 @@ extension OpenAPIDocument {
                 ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
             ]
             if let description = property.description { members.append(("description", .string(description))) }
-            members.append(("schema", renderer.render(schema)))
+            var rendered = renderer.render(schema)
+            if let defaultValue = property.defaultValue, case .object(let keywords) = rendered {
+                rendered = .object(keywords + [("default", defaultValue)])
+            }
+            members.append(("schema", rendered))
             return .object(members)
         }
         if !parameters.isEmpty { operation.append(("parameters", .array(parameters))) }
