@@ -102,7 +102,7 @@ func listOrders(status: String?, pageSize: Int = 10, ids: [Int64] = []) async th
   Any other parameter is required: a request without it gets 400. So does a value that doesn't parse (a `Bool` is
   `true` or `false`), and a single value given twice.
 - A list reads a repeated key, commas, or both: `?ids=7&ids=8`, `?ids=7,8`. An item of a `[String]` therefore can't
-  contain a comma. A list without items counts as left out.
+  contain a comma. Empty items are dropped (`?ids=7,,8` is `[7, 8]`), and a list without items counts as left out.
 - Each one is a documented query parameter with its default value, a list as an array, which OpenAPI clients send
   as a repeated key. The default is evaluated once for the document and again for each request without the
   parameter, so make it a constant: `= UUID()` documents one value and gives every request another.
