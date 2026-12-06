@@ -57,6 +57,8 @@ extension OpenAPIDocument {
         var parameters: [JSONValue] = endpoint.pathParameters.map { parameter in
             ["name": .string(parameter.name), "in": "path", "required": true, "schema": renderer.render(parameter.schema)]
         }
+        // The `query` struct's decoder rejects a repeated key, so a list parameter next to the struct is sent with commas.
+        let commaListKeys: Set<String> = endpoint.querySchema == nil ? [] : Set(endpoint.queryParameters.map(\.property.key))
         parameters += try endpoint.queryProperties().map { property in
             // An optional query parameter is simply absent, so document the non-null schema.
             let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
@@ -64,6 +66,7 @@ extension OpenAPIDocument {
                 ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
             ]
             if let description = property.description { members.append(("description", .string(description))) }
+            if commaListKeys.contains(property.key), case .array = schema { members.append(("explode", false)) }
             var rendered = renderer.render(schema)
             // JSON has no infinity or NaN, so such a default stays out of the document.
             let isNonFinite = if case .double(let value)? = property.defaultValue { !value.isFinite } else { false }
