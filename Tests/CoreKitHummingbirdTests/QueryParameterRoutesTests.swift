@@ -72,3 +72,24 @@ func pageOrders(page: UInt8, discount: Float?, ids: Array<Int32> = []) async thr
         #expect(try await client.execute(uri: "/orders/page?page=300", method: .get).status == .badRequest, "beyond a UInt8")
     }
 }
+
+@GET(orderRouter, "/affordable")
+func affordableOrders(maxTotal: Double = .infinity) async throws -> [String] { [String(maxTotal)] }
+
+/// JSON has no infinity, so the document leaves such a default out.
+@Test func aNonFiniteDefaultStaysOutOfTheDocument() async throws {
+    let router = Router()
+    try OpenAPIDocument(title: "Test", version: "1.0.0", routers: testRouters).register(on: router)
+
+    try await Application(router: router).test(.router) { client in
+        let document = try #require(
+            try JSONSerialization.jsonObject(
+                with: Data(try await client.execute(uri: "/openapi.json", method: .get).body.readableBytesView))
+                as? [String: Any])
+        let paths = try #require(document["paths"] as? [String: [String: [String: Any]]])
+        #expect(
+            paths["/orders/affordable"]?["get"]?["parameters"] as? [NSDictionary] == [
+                ["name": "max_total", "in": "query", "required": false, "schema": ["type": "number", "format": "double"]]
+            ])
+    }
+}
