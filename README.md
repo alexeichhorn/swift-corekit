@@ -57,6 +57,9 @@ let orderRouter = APIRouter("/orders", tag: .orders)
 @POST(orderRouter, "/")
 func createOrder(user: AuthUser, body: CreateOrderInput) async throws -> OrderResponse { ... }
 
+@GET(orderRouter, "/")
+func listOrders(user: AuthUser, status: String?, pageSize: Int = 10) async throws -> [OrderResponse] { ... }
+
 @GET(orderRouter, "/:orderID")
 func showOrder(user: AuthUser, orderID: Int64) async throws -> OrderResponse { ... }
 
@@ -65,8 +68,9 @@ try OpenAPIDocument(title: "Shop API", version: "0.1.0", routers: [orderRouter])
 ```
 
 Handlers are top-level functions whose parameters bind by shape: a path segment, the JSON `body`, a multipart `form`,
-the `query`, or a `RequestResolvable` such as the authenticated user. Nobody lists the handlers: each route macro
-records itself in a section of the binary, found through dyld on macOS and through the ELF section on Linux.
+the `query`, a query parameter of a simple type (`?status=open&page_size=20`), or a `RequestResolvable` such as the
+authenticated user. Nobody lists the handlers: each route macro records itself in a section of the binary, found
+through dyld on macOS and through the ELF section on Linux.
 `register(on:)` adds every route plus `/openapi.json` and Swagger UI at `/docs`. See [Routes](docs/routes.md).
 
 ## Environment configuration
