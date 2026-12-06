@@ -42,13 +42,33 @@ func searchOrders(status: String?, pageSize: Int = 10, ids: [UUID] = [], minTota
         #expect(
             paths["/orders/search"]?["get"]?["parameters"] as? [NSDictionary] == [
                 ["name": "status", "in": "query", "required": false, "schema": ["type": "string"]],
-                ["name": "page_size", "in": "query", "required": false, "schema": ["type": "integer", "format": "int64"]],
+                [
+                    "name": "page_size", "in": "query", "required": false,
+                    "schema": ["type": "integer", "format": "int64", "default": 10],
+                ],
                 [
                     "name": "ids", "in": "query", "required": false,
-                    "schema": ["type": "array", "items": ["type": "string", "format": "uuid"]],
+                    "schema": ["type": "array", "items": ["type": "string", "format": "uuid"], "default": [String]()],
                 ],
                 ["name": "min_total", "in": "query", "required": true, "schema": ["type": "number", "format": "double"]],
             ]
         )
+    }
+}
+
+@GET(orderRouter, "/page")
+func pageOrders(page: UInt8, discount: Float?, ids: Array<Int32> = []) async throws -> [String] {
+    [String(page), discount.map { String($0) } ?? "none", ids.map { String($0) }.joined(separator: " ")]
+}
+
+/// Every integer type, `Float` and the `Array<T>` spelling are query parameters too.
+@Test func queryParametersTakeTheOtherNumberTypes() async throws {
+    let router = Router()
+    try OpenAPIDocument(title: "Test", version: "1.0.0", routers: testRouters).register(on: router)
+
+    try await Application(router: router).test(.router) { client in
+        let page = try await client.execute(uri: "/orders/page?page=3&discount=0.5&ids=1,2", method: .get)
+        #expect(String(buffer: page.body) == #"["3","0.5","1 2"]"#)
+        #expect(try await client.execute(uri: "/orders/page?page=300", method: .get).status == .badRequest, "beyond a UInt8")
     }
 }
