@@ -104,7 +104,8 @@ func listOrders(status: String?, pageSize: Int = 10, ids: [Int64] = []) async th
 - A list reads a repeated key, commas, or both: `?ids=7&ids=8`, `?ids=7,8`. An item of a `[String]` therefore can't
   contain a comma. A list without items counts as left out.
 - Each one is a documented query parameter with its default value, a list as an array, which OpenAPI clients send
-  as a repeated key.
+  as a repeated key. The default is evaluated once for the document and again for each request without the
+  parameter, so make it a constant: `= UUID()` documents one value and gives every request another.
 - The integer types are `Int` and `UInt` and their 8 to 64 bit widths; a number outside the type's range gets 400.
 - The macro goes by how the type is written (a list as `[T]` or `Array<T>`), so a typealias of one of these types
   and an enum aren't query parameters. Take those in a `query` struct, or as a `String` the handler parses.
