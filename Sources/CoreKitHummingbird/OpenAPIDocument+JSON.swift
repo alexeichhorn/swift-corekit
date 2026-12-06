@@ -73,7 +73,9 @@ extension OpenAPIDocument {
             ]
             if let description = property.description { members.append(("description", .string(description))) }
             var rendered = renderer.render(schema)
-            if let defaultValue = property.defaultValue, case .object(let keywords) = rendered {
+            // JSON has no infinity or NaN, so such a default stays out of the document.
+            let isNonFinite = if case .double(let value)? = property.defaultValue { !value.isFinite } else { false }
+            if let defaultValue = property.defaultValue, !isNonFinite, case .object(let keywords) = rendered {
                 rendered = .object(keywords + [("default", defaultValue)])
             }
             members.append(("schema", rendered))
