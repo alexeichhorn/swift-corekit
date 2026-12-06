@@ -72,7 +72,8 @@ public struct RouteMacro: PeerMacro {
         var security: [String] = []
         for parameter in function.signature.parameterClause.parameters {
             let label = parameter.firstName.text
-            let name = label == "_" ? (parameter.secondName?.text ?? label) : label
+            // Without the backticks of an escaped name such as `where`, which aren't part of a path or query key.
+            let name = (label == "_" ? (parameter.secondName?.text ?? label) : label).filter { $0 != "`" }
             let type = parameter.type.trimmedDescription
             let value: String
             if pathParameterNames.contains(name) {
