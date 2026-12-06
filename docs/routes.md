@@ -36,7 +36,7 @@ let orderRouter = APIRouter("/orders", tag: .orders, include: [orderActivityRout
 func createOrder(user: AuthUser, body: CreateOrderInput) async throws -> OrderResponse { ... }
 
 @GET(orderRouter, "/")
-func listOrders(user: AuthUser, query: ListOrdersQuery) async throws -> [OrderResponse] { ... }
+func listOrders(user: AuthUser, status: String?, pageSize: Int = 10) async throws -> [OrderResponse] { ... }
 
 @POST(orderRouter, "/:orderID/cancel")
 func cancelOrder(user: AuthUser, orderID: Int64) async throws -> OrderResponse? { ... }
@@ -84,9 +84,34 @@ Handler parameters bind by shape:
 | name matches a `:name` path segment | path parameter (`LosslessStringConvertible` or `UUID`); unparsable → 400 |
 | label `body` | JSON body (`Decodable & SchemaRepresentable`), whatever the `Content-Type`; one that does not decode → 400 (`InvalidRequestBodyError`) |
 | label `form` | `multipart/form-data` body (`Decodable & SchemaRepresentable`); other content types → 415, malformed → 400 |
-| label `query` | URL query decoded into a `@Schema` struct; each property is a documented query parameter; one that does not decode → 400 |
+| label `query` | URL query decoded into a `@Schema` struct; each property is a documented query parameter, with its default value; one that does not decode → 400 |
 | type `Request` | the raw request, undocumented |
+| type `String`, `Bool`, `UUID`, `Double`, `Float` or an integer type, an optional or an array of one | one [query parameter](#query-parameters), keyed by the parameter's name in snake_case |
 | any other type | `RequestResolvable.resolve(from:)`; its `openAPISecurity` is required by the operation |
+
+## Query parameters
+
+```swift
+// GET /orders?status=open&page_size=20&ids=7,8
+@GET(orderRouter, "/")
+func listOrders(status: String?, pageSize: Int = 10, ids: [Int64] = []) async throws -> [OrderResponse] { ... }
+```
+
+- The key is the parameter's name in snake_case, as `@Schema` writes a property's (`pageSize` → `page_size`).
+- An optional parameter is `nil` when the query leaves it out, and a parameter with a default value takes that value.
+  Any other parameter is required: a request without it gets 400. So does a value that doesn't parse (a `Bool` is
+  `true` or `false`), and a single value given twice.
+- A list reads a repeated key, commas, or both: `?ids=7&ids=8`, `?ids=7,8`. An item of a `[String]` therefore can't
+  contain a comma. Empty items are dropped (`?ids=7,,8` is `[7, 8]`), and a list without items counts as left out.
+- Each one is a documented query parameter with its default value, a list as an array, which OpenAPI clients send
+  as a repeated key. The default is evaluated once for the document and again for each request without the
+  parameter, so make it a constant: `= UUID()` documents one value and gives every request another.
+- The integer types are `Int` and `UInt` and their 8 to 64 bit widths; a number outside the type's range gets 400.
+- The macro goes by how the type is written (a list as `[T]` or `Array<T>`), so a typealias of one of these types
+  and an enum aren't query parameters. Take those in a `query` struct, or as a `String` the handler parses.
+- A `query` struct can stand next to single parameters. It answers 400 to a repeated key, so a list next to it takes
+  commas, and is documented with `explode: false` so that clients send them. A key that both of them bind, or two
+  parameters bind, makes `register(on:)` throw.
 
 ## Responses
 

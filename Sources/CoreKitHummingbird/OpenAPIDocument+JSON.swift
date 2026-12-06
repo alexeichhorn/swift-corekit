@@ -57,20 +57,24 @@ extension OpenAPIDocument {
         var parameters: [JSONValue] = endpoint.pathParameters.map { parameter in
             ["name": .string(parameter.name), "in": "path", "required": true, "schema": renderer.render(parameter.schema)]
         }
-        if let querySchema = endpoint.querySchema {
-            guard case .object(_, _, let properties) = querySchema else {
-                throw OpenAPIDocumentError(description: "The query of \(endpoint.operationID) must be a @Schema struct")
+        // The `query` struct's decoder rejects a repeated key, so a list parameter next to the struct is sent with commas.
+        let commaListKeys: Set<String> = endpoint.querySchema == nil ? [] : Set(endpoint.queryParameters.map(\.property.key))
+        parameters += try endpoint.queryProperties().map { property in
+            // An optional query parameter is simply absent, so document the non-null schema.
+            let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
+            var members: [(key: String, value: JSONValue)] = [
+                ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
+            ]
+            if let description = property.description { members.append(("description", .string(description))) }
+            if commaListKeys.contains(property.key), case .array = schema { members.append(("explode", false)) }
+            var rendered = renderer.render(schema)
+            // JSON has no infinity or NaN, so such a default stays out of the document.
+            let isNonFinite = if case .double(let value)? = property.defaultValue { !value.isFinite } else { false }
+            if let defaultValue = property.defaultValue, !isNonFinite, case .object(let keywords) = rendered {
+                rendered = .object(keywords + [("default", defaultValue)])
             }
-            parameters += properties.map { property in
-                // An optional query parameter is simply absent, so document the non-null schema.
-                let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
-                var members: [(key: String, value: JSONValue)] = [
-                    ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
-                ]
-                if let description = property.description { members.append(("description", .string(description))) }
-                members.append(("schema", renderer.render(schema)))
-                return .object(members)
-            }
+            members.append(("schema", rendered))
+            return .object(members)
         }
         if !parameters.isEmpty { operation.append(("parameters", .array(parameters))) }
 
