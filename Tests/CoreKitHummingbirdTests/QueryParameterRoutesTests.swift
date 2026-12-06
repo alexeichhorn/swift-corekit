@@ -104,3 +104,28 @@ func affordableOrders(maxTotal: Double = .infinity) async throws -> [String] { [
     ) { _, _ in Response(status: .noContent) }
     #expect(throws: (any Error).self) { try endpoint.queryProperties() }
 }
+
+@GET(orderRouter, "/recent")
+func recentOrders(query: ListOrdersQuery, ids: [Int64] = []) async throws -> [String] { ids.map { String($0) } }
+
+/// The `query` struct's decoder rejects a repeated key, so the document tells clients to send the list with commas.
+@Test func aListNextToAQueryStructIsDocumentedWithCommas() async throws {
+    let router = Router()
+    try OpenAPIDocument(title: "Test", version: "1.0.0", routers: testRouters).register(on: router)
+
+    try await Application(router: router).test(.router) { client in
+        #expect(String(buffer: try await client.execute(uri: "/orders/recent?limit=1&ids=7,8", method: .get).body) == #"["7","8"]"#)
+
+        let document = try #require(
+            try JSONSerialization.jsonObject(
+                with: Data(try await client.execute(uri: "/openapi.json", method: .get).body.readableBytesView))
+                as? [String: Any])
+        let paths = try #require(document["paths"] as? [String: [String: [String: Any]]])
+        let parameters = try #require(paths["/orders/recent"]?["get"]?["parameters"] as? [NSDictionary])
+        #expect(
+            parameters.last == [
+                "name": "ids", "in": "query", "required": false, "explode": false,
+                "schema": ["type": "array", "items": ["type": "integer", "format": "int64"], "default": [Int]()],
+            ])
+    }
+}
