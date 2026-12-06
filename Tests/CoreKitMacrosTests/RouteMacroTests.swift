@@ -187,3 +187,52 @@ private let macros = [
         macros: macros
     )
 }
+
+/// An optional may be absent, a default stands in for an absent parameter, and anything else is required.
+@Test func routesBindSimpleTypesAsQueryParameters() {
+    assertExpansion(
+        """
+        @GET(orderRouter, "/")
+        func listOrders(user: AuthUser, status: String?, pageSize: Int = 10, ids: [UUID]) async throws -> [OrderResponse] { [] }
+        """,
+        expandedSource: """
+            func listOrders(user: AuthUser, status: String?, pageSize: Int = 10, ids: [UUID]) async throws -> [OrderResponse] { [] }
+
+            private func __endpoint_listOrders() -> CoreKitHummingbird.RouteRegistration {
+                CoreKitHummingbird.RouteRegistration(
+                    router: orderRouter,
+                    endpoint: CoreKitHummingbird.Endpoint(
+                        method: .get,
+                        path: "/",
+                        operationID: "list_orders",
+                        summary: nil,
+                        pathParameters: [],
+                        query: nil,
+                        queryParameters: [.init("status", String?.self), .init("page_size", Int.self, default: 10), .init("ids", [UUID].self)],
+                        body: nil,
+                        security: [AuthUser.openAPISecurity],
+                        response: .json([OrderResponse].self)
+                    ) { request, context in
+                        try await CoreKitHummingbird.RouteBinding.json(
+                            listOrders(user: AuthUser.resolve(from: request), status: CoreKitHummingbird.RouteBinding.queryParameter("status", as: String.self, in: request), pageSize: CoreKitHummingbird.RouteBinding.queryParameter("page_size", as: Int.self, in: request) ?? (10), ids: CoreKitHummingbird.RouteBinding.queryParameters("ids", as: UUID.self, in: request) ?? CoreKitHummingbird.RouteBinding.missingQueryParameter("ids")), for: request, context: context)
+                    }
+                )
+            }
+
+            #if objectFormat(MachO)
+            @used @section("__DATA_CONST,__corekit_routes")
+            let __route_listOrders: CoreKitHummingbird.RouteRecord = {
+                CoreKitHummingbird.RouteRegistration.write(__endpoint_listOrders(), to: $0)
+            }
+            #elseif objectFormat(ELF)
+            @used @section("corekit_routes")
+            let __route_listOrders: CoreKitHummingbird.RouteRecord = {
+                CoreKitHummingbird.RouteRegistration.write(__endpoint_listOrders(), to: $0)
+            }
+            #else
+            #error("Route discovery supports Mach-O and ELF binaries only")
+            #endif
+            """,
+        macros: macros
+    )
+}

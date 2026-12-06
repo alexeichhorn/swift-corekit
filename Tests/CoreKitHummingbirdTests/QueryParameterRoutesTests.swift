@@ -1,0 +1,54 @@
+import CoreKit
+import CoreKitHummingbird
+import Foundation
+import Hummingbird
+import HummingbirdTesting
+import Testing
+
+/// Answers what it was given, one string per parameter.
+@GET(orderRouter, "/search")
+func searchOrders(status: String?, pageSize: Int = 10, ids: [UUID] = [], minTotal: Double) async throws -> [String] {
+    [status ?? "none", String(pageSize), ids.map(\.uuidString).joined(separator: " "), String(minTotal)]
+}
+
+@Test func simpleTypesBindAsQueryParameters() async throws {
+    let router = Router()
+    try OpenAPIDocument(title: "Test", version: "1.0.0", routers: testRouters).register(on: router)
+
+    try await Application(router: router).test(.router) { client in
+        func search(_ query: String) async throws -> (status: HTTPResponse.Status, body: String) {
+            let response = try await client.execute(uri: "/orders/search?\(query)", method: .get)
+            return (response.status, String(buffer: response.body))
+        }
+
+        // An absent optional is `nil`, and an absent parameter with a default takes it.
+        #expect(try await search("min_total=9.5").body == #"["none","10","","9.5"]"#)
+        // Values are decoded as form values are, and a list reads a repeated key, commas, or both.
+        let (first, second, third) = (UUID(), UUID(), UUID())
+        #expect(
+            try await search("status=gift+wrap%21&page_size=2&ids=\(first)&ids=\(second),\(third)&min_total=1").body
+                == #"["gift wrap!","2","\#(first) \#(second) \#(third)","1.0"]"#)
+
+        #expect(try await search("status=open").status == .badRequest, "a required parameter is missing")
+        #expect(try await search("min_total=cheap").status == .badRequest)
+        #expect(try await search("min_total=1&ids=\(first),nope").status == .badRequest)
+        #expect(try await search("min_total=1&min_total=2").status == .badRequest, "a single value is given twice")
+
+        let document = try #require(
+            try JSONSerialization.jsonObject(
+                with: Data(try await client.execute(uri: "/openapi.json", method: .get).body.readableBytesView))
+                as? [String: Any])
+        let paths = try #require(document["paths"] as? [String: [String: [String: Any]]])
+        #expect(
+            paths["/orders/search"]?["get"]?["parameters"] as? [NSDictionary] == [
+                ["name": "status", "in": "query", "required": false, "schema": ["type": "string"]],
+                ["name": "page_size", "in": "query", "required": false, "schema": ["type": "integer", "format": "int64"]],
+                [
+                    "name": "ids", "in": "query", "required": false,
+                    "schema": ["type": "array", "items": ["type": "string", "format": "uuid"]],
+                ],
+                ["name": "min_total", "in": "query", "required": true, "schema": ["type": "number", "format": "double"]],
+            ]
+        )
+    }
+}
