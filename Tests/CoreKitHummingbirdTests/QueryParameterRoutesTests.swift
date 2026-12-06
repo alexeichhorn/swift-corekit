@@ -1,9 +1,10 @@
 import CoreKit
-import CoreKitHummingbird
 import Foundation
 import Hummingbird
 import HummingbirdTesting
 import Testing
+
+@testable import CoreKitHummingbird
 
 /// Answers what it was given, one string per parameter.
 @GET(orderRouter, "/search")
@@ -92,4 +93,14 @@ func affordableOrders(maxTotal: Double = .infinity) async throws -> [String] { [
                 ["name": "max_total", "in": "query", "required": false, "schema": ["type": "number", "format": "double"]]
             ])
     }
+}
+
+/// Both would read the same value, and OpenAPI lists a query parameter once. Built by hand: a handler like this would
+/// fail every document of the test binary.
+@Test func aQueryKeyBoundTwiceIsRejected() {
+    let endpoint = Endpoint(
+        method: .get, path: "/", operationID: "list_orders", summary: nil, pathParameters: [], query: ListOrdersQuery.self,
+        queryParameters: [.init("limit", Int.self)], body: nil, security: [], response: .noContent
+    ) { _, _ in Response(status: .noContent) }
+    #expect(throws: (any Error).self) { try endpoint.queryProperties() }
 }
