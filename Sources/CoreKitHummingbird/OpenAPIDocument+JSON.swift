@@ -57,20 +57,23 @@ extension OpenAPIDocument {
         var parameters: [JSONValue] = endpoint.pathParameters.map { parameter in
             ["name": .string(parameter.name), "in": "path", "required": true, "schema": renderer.render(parameter.schema)]
         }
+        var queryProperties: [JSONSchema.Property] = []
         if let querySchema = endpoint.querySchema {
             guard case .object(_, _, let properties) = querySchema else {
                 throw OpenAPIDocumentError(description: "The query of \(endpoint.operationID) must be a @Schema struct")
             }
-            parameters += properties.map { property in
-                // An optional query parameter is simply absent, so document the non-null schema.
-                let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
-                var members: [(key: String, value: JSONValue)] = [
-                    ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
-                ]
-                if let description = property.description { members.append(("description", .string(description))) }
-                members.append(("schema", renderer.render(schema)))
-                return .object(members)
-            }
+            queryProperties = properties
+        }
+        queryProperties += endpoint.queryParameters.map(\.property)
+        parameters += queryProperties.map { property in
+            // An optional query parameter is simply absent, so document the non-null schema.
+            let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
+            var members: [(key: String, value: JSONValue)] = [
+                ("name", .string(property.key)), ("in", "query"), ("required", .bool(property.isRequired)),
+            ]
+            if let description = property.description { members.append(("description", .string(description))) }
+            members.append(("schema", renderer.render(schema)))
+            return .object(members)
         }
         if !parameters.isEmpty { operation.append(("parameters", .array(parameters))) }
 

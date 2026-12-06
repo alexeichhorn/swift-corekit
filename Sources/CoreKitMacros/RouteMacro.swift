@@ -6,8 +6,8 @@ import SwiftSyntaxMacros
 /// `@GET`, `@POST`, ...: registers a top-level handler function as an `Endpoint` with OpenAPI metadata.
 ///
 /// Parameters bind by shape: a name matching a `:name` path segment is a path parameter, `body` is the JSON
-/// body, `form` is a `multipart/form-data` body, `query` is the URL query, `Request` is the raw request, and anything
-/// else is `RequestResolvable`.
+/// body, `form` is a `multipart/form-data` body, `query` is the URL query, `Request` is the raw request, a simple type
+/// (`queryParameterTypes`) is one query parameter, and anything else is `RequestResolvable`.
 ///
 /// The expansion stores a `RouteRecord` in the binary's `corekit_routes` section, where `OpenAPIDocument` finds it.
 public struct RouteMacro: PeerMacro {
@@ -66,6 +66,7 @@ public struct RouteMacro: PeerMacro {
         var pathParameters: [String] = []
         var boundPathParameterNames: Set<String> = []
         var query = "nil"
+        var queryParameters: [String] = []
         var body = "nil"
         var form: String?
         var security: [String] = []
@@ -90,6 +91,9 @@ public struct RouteMacro: PeerMacro {
                 value = "CoreKitHummingbird.RouteBinding.query(\(type).self, in: request, context: context)"
             } else if ["Request", "Hummingbird.Request"].contains(type) {
                 value = "request"
+            } else if let queryParameter = queryParameter(parameter, key: Naming.snakeCase(name)) {
+                queryParameters.append(queryParameter.documentation)
+                value = queryParameter.binding
             } else {
                 security.append("\(type).openAPISecurity")
                 value = "\(type).resolve(from: request)"
@@ -103,6 +107,8 @@ public struct RouteMacro: PeerMacro {
             throw MacroError("A handler takes either a JSON 'body' or a multipart 'form', not both")
         }
         let formOption = form.map { "\n        form: \($0)," } ?? ""
+        let queryParametersOption =
+            queryParameters.isEmpty ? "" : "\n        queryParameters: [\(queryParameters.joined(separator: ", "))],"
 
         let functionName = function.name.text
         let (response, binding) = responseKind(of: function.signature.returnClause?.type)
@@ -115,7 +121,7 @@ public struct RouteMacro: PeerMacro {
                     operationID: \(stringLiteral(Naming.snakeCase(functionName))),
                     summary: \(optionalStringLiteral(function.leadingTrivia.documentation)),
                     pathParameters: [\(pathParameters.joined(separator: ", "))],
-                    query: \(query),
+                    query: \(query),\(queryParametersOption)
                     body: \(body),\(formOption)
                     security: [\(security.joined(separator: ", "))],
                     response: \(response)
@@ -125,6 +131,38 @@ public struct RouteMacro: PeerMacro {
                 }
             )
             """
+    }
+
+    /// The types that bind as a query parameter by how they are written, also as an optional or an array of one.
+    private static let queryParameterTypes: Set<String> = ["String", "Int", "Int64", "Double", "Bool", "UUID"]
+
+    /// The `Endpoint.QueryParameter` and the expression that reads the query parameter `key`; `nil` for a parameter
+    /// whose type isn't one of `queryParameterTypes`.
+    ///
+    /// The expression is `nil` for an absent parameter, so `??` adds the default value, or the 400 of a required one.
+    private static func queryParameter(_ parameter: FunctionParameterSyntax, key: String) -> (documentation: String, binding: String)? {
+        let type = parameter.type.trimmed
+        let unwrapped = type.optionalWrapped ?? type
+        let element = unwrapped.as(ArrayTypeSyntax.self)?.element.trimmed
+        let valueType = (element ?? unwrapped).description
+        guard queryParameterTypes.contains(valueType) else { return nil }
+
+        let key = stringLiteral(key)
+        // `= nil` is what an optional is without the parameter anyway.
+        let defaultValue = parameter.defaultValue.flatMap { $0.value.is(NilLiteralExprSyntax.self) ? nil : $0.value.trimmed }
+        let fallback =
+            if let defaultValue {
+                " ?? (\(defaultValue))"
+            } else if type.isOptional {
+                ""
+            } else {
+                " ?? CoreKitHummingbird.RouteBinding.missingQueryParameter(\(key))"
+            }
+        let function = element == nil ? "queryParameter" : "queryParameters"
+        return (
+            ".init(\(key), \(type).self\(defaultValue.map { ", default: \($0)" } ?? ""))",
+            "CoreKitHummingbird.RouteBinding.\(function)(\(key), as: \(valueType).self, in: request)\(fallback)"
+        )
     }
 
     /// The bytes `ByteCount(stringLiteral:)` reads from `text`, or `nil` for text it can't read or a size beyond `Int`.

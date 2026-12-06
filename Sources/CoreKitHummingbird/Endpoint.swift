@@ -32,6 +32,17 @@ public struct Endpoint: Sendable {
         }
     }
 
+    /// A handler parameter read from the query by its own key, next to or instead of the `query` struct.
+    public struct QueryParameter: Sendable {
+        let property: JSONSchema.Property
+
+        /// - Parameter defaultValue: What the handler gets when the query leaves the parameter out. With one, the
+        ///   parameter is documented as not required.
+        public init<Value: SchemaRepresentable>(_ name: String, _ type: Value.Type, default defaultValue: Value? = nil) {
+            self.property = .init(name, type, default: JSONValue.schemaDefault(defaultValue))
+        }
+    }
+
     let method: Method
     /// Whether the route answers `HEAD` as well, like its `GET` without the body.
     let answersHead: Bool
@@ -42,6 +53,7 @@ public struct Endpoint: Sendable {
     let summary: String?
     let pathParameters: [PathParameter]
     let querySchema: JSONSchema?
+    let queryParameters: [QueryParameter]
     let requestBody: (contentType: String, schema: JSONSchema)?
     let securitySchemes: [OpenAPISecurityScheme]
     /// `nil` for `.noContent` and `.raw`.
@@ -57,6 +69,7 @@ public struct Endpoint: Sendable {
         summary: String?,
         pathParameters: [PathParameter],
         query: (any SchemaRepresentable.Type)?,
+        queryParameters: [QueryParameter] = [],
         body: (any SchemaRepresentable.Type)?,
         form: (any SchemaRepresentable.Type)? = nil,
         security: [OpenAPISecurityScheme?],
@@ -70,6 +83,7 @@ public struct Endpoint: Sendable {
         self.summary = summary
         self.pathParameters = pathParameters
         self.querySchema = query?.jsonSchema
+        self.queryParameters = queryParameters
         self.requestBody =
             if let body {
                 ("application/json", body.jsonSchema)

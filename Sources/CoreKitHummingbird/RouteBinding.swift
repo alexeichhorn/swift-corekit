@@ -46,6 +46,71 @@ public enum RouteBinding {
         }
     }
 
+    /// The query parameter `name`, or `nil` when the query leaves it out. The route macro adds what an absent
+    /// parameter becomes with `??`: its default value, or `missingQueryParameter` when it is required.
+    ///
+    /// A value that does not parse and a parameter given more than once are client errors (400).
+    public static func queryParameter<Value: LosslessStringConvertible>(_ name: String, as type: Value.Type, in request: Request)
+        async throws -> Value?
+    {
+        try parseQueryParameter(name, in: request, Value.init)
+    }
+
+    public static func queryParameter(_ name: String, as type: UUID.Type, in request: Request) async throws -> UUID? {
+        try parseQueryParameter(name, in: request, UUID.init(uuidString:))
+    }
+
+    /// The items of the list parameter `name`, or `nil` when the query has none. A repeated key and commas both
+    /// separate items: `?ids=1&ids=2`, `?ids=1,2`. An item that does not parse is a client error (400).
+    public static func queryParameters<Value: LosslessStringConvertible>(_ name: String, as type: Value.Type, in request: Request)
+        async throws -> [Value]?
+    {
+        try parseQueryParameters(name, in: request, Value.init)
+    }
+
+    public static func queryParameters(_ name: String, as type: UUID.Type, in request: Request) async throws -> [UUID]? {
+        try parseQueryParameters(name, in: request, UUID.init(uuidString:))
+    }
+
+    /// Stands in for a required query parameter that the query leaves out: a client error (400). Not `async`, since
+    /// it is the right side of `??`.
+    public static func missingQueryParameter<Value>(_ name: String) throws -> Value {
+        throw HTTPError(.badRequest, message: "Missing query parameter '\(name)'")
+    }
+
+    private static func parseQueryParameter<Value>(_ name: String, in request: Request, _ parse: (String) -> Value?) throws -> Value? {
+        let values = try queryValues(name, in: request)
+        guard values.count <= 1 else {
+            throw HTTPError(.badRequest, message: "Query parameter '\(name)' is given more than once")
+        }
+        return try values.first.map { try parseQueryValue($0, of: name, parse) }
+    }
+
+    private static func parseQueryParameters<Value>(_ name: String, in request: Request, _ parse: (String) -> Value?) throws -> [Value]? {
+        let items = try queryValues(name, in: request).flatMap { $0.split(separator: ",") }
+        return items.isEmpty ? nil : try items.map { try parseQueryValue(String($0), of: name, parse) }
+    }
+
+    private static func parseQueryValue<Value>(_ rawValue: String, of name: String, _ parse: (String) -> Value?) throws -> Value {
+        guard let value = parse(rawValue) else {
+            throw HTTPError(.badRequest, message: "Invalid query parameter '\(name)': \(rawValue)")
+        }
+        return value
+    }
+
+    /// The values of every `name` in the query, in order. They are decoded as the `query` struct's are: `+` is a
+    /// space, and a key without `=` is skipped.
+    private static func queryValues(_ name: String, in request: Request) throws -> [String] {
+        try (request.uri.query ?? "").split(separator: "&").compactMap { pair in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, parts[0].removingPercentEncoding == name else { return nil }
+            guard let value = parts[1].replacing("+", with: " ").removingPercentEncoding else {
+                throw HTTPError(.badRequest, message: "Invalid query parameter '\(name)': \(parts[1])")
+            }
+            return value
+        }
+    }
+
     /// Decodes JSON regardless of the `Content-Type` header, matching the documented `application/json` body. A body
     /// that does not decode is rejected with `InvalidRequestBodyError`, a 400.
     ///
