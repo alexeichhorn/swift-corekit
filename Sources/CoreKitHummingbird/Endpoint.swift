@@ -100,4 +100,25 @@ public struct Endpoint: Sendable {
         }
         self.handler = handler
     }
+
+    /// The query parameters to document: the properties of the `query` struct, then the single parameters.
+    ///
+    /// - Throws: When the `query` isn't a `@Schema` struct, or when two parameters share a key and would read the
+    ///   same value.
+    func queryProperties() throws -> [JSONSchema.Property] {
+        var properties: [JSONSchema.Property] = []
+        if let querySchema {
+            guard case .object(_, _, let structProperties) = querySchema else {
+                throw OpenAPIDocumentError(description: "The query of \(operationID) must be a @Schema struct")
+            }
+            properties = structProperties
+        }
+        properties += queryParameters.map(\.property)
+
+        var keys: Set<String> = []
+        if let duplicate = properties.first(where: { !keys.insert($0.key).inserted }) {
+            throw OpenAPIDocumentError(description: "'\(operationID)' binds the query parameter '\(duplicate.key)' twice")
+        }
+        return properties
+    }
 }

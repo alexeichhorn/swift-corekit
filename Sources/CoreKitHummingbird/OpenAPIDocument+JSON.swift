@@ -57,15 +57,7 @@ extension OpenAPIDocument {
         var parameters: [JSONValue] = endpoint.pathParameters.map { parameter in
             ["name": .string(parameter.name), "in": "path", "required": true, "schema": renderer.render(parameter.schema)]
         }
-        var queryProperties: [JSONSchema.Property] = []
-        if let querySchema = endpoint.querySchema {
-            guard case .object(_, _, let properties) = querySchema else {
-                throw OpenAPIDocumentError(description: "The query of \(endpoint.operationID) must be a @Schema struct")
-            }
-            queryProperties = properties
-        }
-        queryProperties += endpoint.queryParameters.map(\.property)
-        parameters += queryProperties.map { property in
+        parameters += try endpoint.queryProperties().map { property in
             // An optional query parameter is simply absent, so document the non-null schema.
             let schema = if case .nullable(let wrapped) = property.schema { wrapped } else { property.schema }
             var members: [(key: String, value: JSONValue)] = [

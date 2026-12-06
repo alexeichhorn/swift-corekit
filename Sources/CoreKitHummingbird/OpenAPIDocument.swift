@@ -57,7 +57,8 @@ public struct OpenAPIDocument: Sendable {
     /// Registers every endpoint plus `GET /openapi.json` and `GET /docs` (Swagger UI).
     ///
     /// - Parameter docs: `false` leaves out `/openapi.json` and `/docs`, for a service that shouldn't publish its API.
-    /// - Throws: When two endpoints share a method and path or two different schemas share a name.
+    /// - Throws: When two endpoints share a method and path, two different schemas share a name, or a handler binds
+    ///   a query parameter twice.
     public func register(on router: Router<BasicRequestContext>, docs: Bool = true) throws {
         let documentJSON = try json().serialized()
         let docsHTML = swaggerUIHTML(title: title, documentPath: "/openapi.json")
