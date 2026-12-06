@@ -109,7 +109,7 @@ func listOrders(status: String?, pageSize: Int = 10, ids: [Int64] = []) async th
 - The macro goes by how the type is written (a list as `[T]` or `Array<T>`), so a typealias of one of these types
   and an enum aren't query parameters. Take those in a `query` struct, or as a `String` the handler parses.
 - A `query` struct can stand next to single parameters. It answers 400 to a repeated key, so a list next to it takes
-  commas.
+  commas. A key that both of them bind, or two parameters bind, makes `register(on:)` throw.
 
 ## Responses
 
