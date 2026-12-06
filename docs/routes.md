@@ -84,9 +84,9 @@ Handler parameters bind by shape:
 | name matches a `:name` path segment | path parameter (`LosslessStringConvertible` or `UUID`); unparsable → 400 |
 | label `body` | JSON body (`Decodable & SchemaRepresentable`), whatever the `Content-Type`; one that does not decode → 400 (`InvalidRequestBodyError`) |
 | label `form` | `multipart/form-data` body (`Decodable & SchemaRepresentable`); other content types → 415, malformed → 400 |
-| label `query` | URL query decoded into a `@Schema` struct; each property is a documented query parameter; one that does not decode → 400 |
+| label `query` | URL query decoded into a `@Schema` struct; each property is a documented query parameter, with its default value; one that does not decode → 400 |
 | type `Request` | the raw request, undocumented |
-| type `String`, `Int`, `Int64`, `Double`, `Bool` or `UUID`, an optional or an array of one | one [query parameter](#query-parameters), keyed by the parameter's name in snake_case |
+| type `String`, `Bool`, `UUID`, `Double`, `Float` or an integer type, an optional or an array of one | one [query parameter](#query-parameters), keyed by the parameter's name in snake_case |
 | any other type | `RequestResolvable.resolve(from:)`; its `openAPISecurity` is required by the operation |
 
 ## Query parameters
@@ -103,9 +103,11 @@ func listOrders(status: String?, pageSize: Int = 10, ids: [Int64] = []) async th
   `true` or `false`), and a single value given twice.
 - A list reads a repeated key, commas, or both: `?ids=7&ids=8`, `?ids=7,8`. An item of a `[String]` therefore can't
   contain a comma. A list without items counts as left out.
-- Each one is a documented query parameter, a list as an array, which OpenAPI clients send as a repeated key.
-- The macro goes by how the type is written, so a typealias of one of these types and an enum aren't query
-  parameters. Take those in a `query` struct, or as a `String` the handler parses.
+- Each one is a documented query parameter with its default value, a list as an array, which OpenAPI clients send
+  as a repeated key.
+- The integer types are `Int` and `UInt` and their 8 to 64 bit widths; a number outside the type's range gets 400.
+- The macro goes by how the type is written (a list as `[T]` or `Array<T>`), so a typealias of one of these types
+  and an enum aren't query parameters. Take those in a `query` struct, or as a `String` the handler parses.
 - A `query` struct can stand next to single parameters. It answers 400 to a repeated key, so a list next to it takes
   commas.
 
