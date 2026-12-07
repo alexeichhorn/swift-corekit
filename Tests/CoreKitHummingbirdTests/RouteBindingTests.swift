@@ -105,6 +105,24 @@ func createDraftOrder(body: CreateOrderInput) async throws -> Response {
     #expect(sizes.map(\.bytes) == [524_288, 10_485_760, 1_073_741_824, 300, 42, 7])
 }
 
+@Test func bearerTokensMatchTheSchemeInAnyCase() {
+    #expect(HTTPFields([.init(name: .authorization, value: "Bearer abc")]).bearerToken == "abc")
+    #expect(HTTPFields([.init(name: .authorization, value: "bearer abc")]).bearerToken == "abc")
+    #expect(HTTPFields([.init(name: .authorization, value: "Basic abc")]).bearerToken == nil)
+    #expect(HTTPFields().bearerToken == nil)
+}
+
+/// RFC 6750 allows one or more spaces after the scheme.
+@Test func bearerTokensSkipExtraSpacesAfterTheScheme() {
+    #expect(HTTPFields([.init(name: .authorization, value: "Bearer   abc")]).bearerToken == "abc")
+}
+
+/// `HTTPFields` joins repeated fields into one value, which is no token.
+@Test func repeatedAuthorizationFieldsGiveNoBearerToken() {
+    let fields = HTTPFields([.init(name: .authorization, value: "Bearer abc"), .init(name: .authorization, value: "Bearer def")])
+    #expect(fields.bearerToken == nil)
+}
+
 @Test func uploadedFilesAreCodedOnlyAsMultipartParts() {
     let file = UploadedFile(filename: "receipt.txt", contentType: "text/plain", data: Data("hi".utf8))
     #expect(throws: EncodingError.self) { try JSONEncoder().encode(file) }

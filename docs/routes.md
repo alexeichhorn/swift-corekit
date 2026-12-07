@@ -21,8 +21,8 @@ struct AuthUser: RequestResolvable {
     let id: String
 
     static func resolve(from request: Request) async throws -> AuthUser {
-        guard let token = request.headers[.authorization]?.trimmingPrefix("Bearer ") else { throw HTTPError(.unauthorized) }
-        return AuthUser(id: String(token))
+        guard let token = request.headers.bearerToken else { throw HTTPError(.unauthorized) }
+        return AuthUser(id: token)
     }
 
     static var openAPISecurity: OpenAPISecurityScheme? { .bearer(format: "user-id") }
@@ -87,7 +87,7 @@ Handler parameters bind by shape:
 | label `query` | URL query decoded into a `@Schema` struct; each property is a documented query parameter, with its default value; one that does not decode → 400 |
 | type `Request` | the raw request, undocumented |
 | type `String`, `Bool`, `UUID`, `Double`, `Float` or an integer type, an optional or an array of one | one [query parameter](#query-parameters), keyed by the parameter's name in snake_case |
-| any other type | `RequestResolvable.resolve(from:)`; its `openAPISecurity` is required by the operation |
+| any other type | `RequestResolvable.resolve(from:)`; its `openAPISecurity` is required by the operation. `request.headers.bearerToken` reads an `Authorization: Bearer` token, the scheme in any case |
 
 ## Query parameters
 
