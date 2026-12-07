@@ -11,3 +11,12 @@ public protocol RequestResolvable: Sendable {
 extension RequestResolvable {
     public static var openAPISecurity: OpenAPISecurityScheme? { nil }
 }
+
+extension HTTPFields {
+    /// The token of an `Authorization: Bearer <token>` header, the scheme matched in any case. A missing header or
+    /// another scheme gives `nil`.
+    public var bearerToken: String? {
+        guard let value = self[.authorization], value.lowercased().hasPrefix("bearer ") else { return nil }
+        return String(value.dropFirst("bearer ".count))
+    }
+}
