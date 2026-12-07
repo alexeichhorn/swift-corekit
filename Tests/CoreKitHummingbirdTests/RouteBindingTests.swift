@@ -117,6 +117,12 @@ func createDraftOrder(body: CreateOrderInput) async throws -> Response {
     #expect(HTTPFields([.init(name: .authorization, value: "Bearer   abc")]).bearerToken == "abc")
 }
 
+/// `HTTPFields` joins repeated fields into one value, which is no token.
+@Test func repeatedAuthorizationFieldsGiveNoBearerToken() {
+    let fields = HTTPFields([.init(name: .authorization, value: "Bearer abc"), .init(name: .authorization, value: "Bearer def")])
+    #expect(fields.bearerToken == nil)
+}
+
 @Test func uploadedFilesAreCodedOnlyAsMultipartParts() {
     let file = UploadedFile(filename: "receipt.txt", contentType: "text/plain", data: Data("hi".utf8))
     #expect(throws: EncodingError.self) { try JSONEncoder().encode(file) }
