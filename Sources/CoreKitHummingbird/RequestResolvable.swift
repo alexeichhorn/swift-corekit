@@ -17,6 +17,6 @@ extension HTTPFields {
     /// another scheme gives `nil`.
     public var bearerToken: String? {
         guard let value = self[.authorization], value.lowercased().hasPrefix("bearer ") else { return nil }
-        return String(value.dropFirst("bearer ".count))
+        return String(value.dropFirst("bearer ".count).drop { $0 == " " })
     }
 }
