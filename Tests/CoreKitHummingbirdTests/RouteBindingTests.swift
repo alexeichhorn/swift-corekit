@@ -105,6 +105,13 @@ func createDraftOrder(body: CreateOrderInput) async throws -> Response {
     #expect(sizes.map(\.bytes) == [524_288, 10_485_760, 1_073_741_824, 300, 42, 7])
 }
 
+@Test func bearerTokensMatchTheSchemeInAnyCase() {
+    #expect(HTTPFields([.init(name: .authorization, value: "Bearer abc")]).bearerToken == "abc")
+    #expect(HTTPFields([.init(name: .authorization, value: "bearer abc")]).bearerToken == "abc")
+    #expect(HTTPFields([.init(name: .authorization, value: "Basic abc")]).bearerToken == nil)
+    #expect(HTTPFields().bearerToken == nil)
+}
+
 @Test func uploadedFilesAreCodedOnlyAsMultipartParts() {
     let file = UploadedFile(filename: "receipt.txt", contentType: "text/plain", data: Data("hi".utf8))
     #expect(throws: EncodingError.self) { try JSONEncoder().encode(file) }
