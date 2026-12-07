@@ -112,6 +112,11 @@ func createDraftOrder(body: CreateOrderInput) async throws -> Response {
     #expect(HTTPFields().bearerToken == nil)
 }
 
+/// RFC 6750 allows one or more spaces after the scheme.
+@Test func bearerTokensSkipExtraSpacesAfterTheScheme() {
+    #expect(HTTPFields([.init(name: .authorization, value: "Bearer   abc")]).bearerToken == "abc")
+}
+
 @Test func uploadedFilesAreCodedOnlyAsMultipartParts() {
     let file = UploadedFile(filename: "receipt.txt", contentType: "text/plain", data: Data("hi".utf8))
     #expect(throws: EncodingError.self) { try JSONEncoder().encode(file) }
