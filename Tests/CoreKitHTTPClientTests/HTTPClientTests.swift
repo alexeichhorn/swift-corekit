@@ -1,4 +1,3 @@
-import AsyncHTTPClient
 import CoreKitHTTPClient
 import Foundation
 import NIOCore
@@ -6,6 +5,31 @@ import NIOHTTP1
 import NIOPosix
 import Synchronization
 import Testing
+
+@testable import AsyncHTTPClient
+
+@Test func plainLimitsConnectionSetupButNotResponseTime() async throws {
+    let timeout = HTTPClient.plain.configuration.timeout
+    #expect(timeout.connect == .seconds(10))
+    #expect(timeout.read == nil)
+
+    let unlimited = HTTPClient.plain(connectTimeout: nil)
+    #expect(unlimited.configuration.timeout.connect == .nanoseconds(.max))
+    try await unlimited.shutdown()
+}
+
+@Test func recognizesConnectionSetupTimeouts() {
+    for error: HTTPClientError in [
+        .connectTimeout, .tlsHandshakeTimeout, .getConnectionFromPoolTimeout, .httpProxyHandshakeTimeout, .socksHandshakeTimeout,
+    ] {
+        #expect(HTTPClient.isTimeout(error))
+    }
+
+    #expect(!HTTPClient.isTimeout(HTTPClientError.remoteConnectionClosed))
+    for error: HTTPClientError in [.deadlineExceeded, .readTimeout, .writeTimeout, .remoteConnectionClosed] {
+        #expect(!HTTPClient.isConnectionFailure(error))
+    }
+}
 
 /// Answers a request with the response head and half of the body it announced, then stays silent.
 private final class StallingServer: ChannelInboundHandler {
