@@ -8,22 +8,18 @@ import NIOPosix
 #endif
 
 extension HTTPClient {
-    /// A shared client that adds nothing of its own to a request: no timeout unless the request sets one, and a
-    /// refused connection is an error at once. It follows at most 10 redirects, speaks HTTP/1.1 and opens a connection
-    /// for every request a host is sent at once, up to 1024.
+    /// A shared client that allows 10 seconds to acquire a connection, including the TLS handshake.
+    /// It never retries a refused connection and has no read timeout. Use ``send(_:timeout:)`` to limit response time.
     ///
-    /// `HTTPClient.shared` is set up like a browser instead: it retries a refused connection for 90 seconds and ends a
-    /// request after 90 seconds without data, whatever timeout the request has.
-    ///
-    /// It lives as long as the process, so nothing shuts it down.
-    public static let plain = plain(connectTimeout: nil)
+    /// It follows at most 10 redirects and opens up to 1024 HTTP/1.1 connections per host. Leave it running for
+    /// the lifetime of the process.
+    public static let plain = plain(connectTimeout: .seconds(10))
 
-    /// A new client like ``plain`` that gives up connecting after `connectTimeout`, with
-    /// `HTTPClientError.connectTimeout`. Create it once and keep it: nothing shuts it down.
+    /// A new client like ``plain`` with a custom connection timeout. Pass `nil` to let the operating system
+    /// decide when to give up connecting. Create the client once and reuse it.
     public static func plain(connectTimeout: Duration?) -> HTTPClient {
         var configuration = HTTPClient.Configuration()
-        // Without a connect timeout AsyncHTTPClient applies 10 seconds. The default here never fires, so connecting
-        // ends when the operating system gives up.
+        // AsyncHTTPClient substitutes its own timeouts for nil. Use a distant deadline for an explicit opt-out.
         let connect = connectTimeout.map(TimeAmount.init) ?? .nanoseconds(.max)
         configuration.timeout = HTTPClient.Configuration.Timeout(connect: connect, read: nil)
         configuration.connectionPool.retryConnectionEstablishment = false
@@ -53,7 +49,8 @@ extension HTTPClient {
     /// Sends `request` and returns the response once it has started.
     ///
     /// `timeout` limits the whole exchange, from connecting until the body has been read. A request or a body that
-    /// takes longer fails with `HTTPClientError.deadlineExceeded`. Without one the request waits as long as it takes.
+    /// takes longer fails with `HTTPClientError.deadlineExceeded`. The client's connection timeout applies even
+    /// when the request has no deadline.
     ///
     /// A header value with a control character, such as a line break, fails with ``InvalidHeaderValueError``.
     public func send(_ request: HTTPClientRequest, timeout: Duration? = nil) async throws -> HTTPClientResponse {
@@ -72,9 +69,17 @@ extension HTTPClient {
         return response
     }
 
-    /// Whether `error` means the request ran into the `timeout` given to ``send(_:timeout:)``.
+    /// Whether the request deadline expired or the client timed out acquiring a connection.
+    /// A request can time out after the server has processed it.
     public static func isTimeout(_ error: any Error) -> Bool {
-        (error as? HTTPClientError) == .deadlineExceeded
+        guard let error = error as? HTTPClientError else { return false }
+        switch error {
+        case .deadlineExceeded, .connectTimeout, .tlsHandshakeTimeout, .getConnectionFromPoolTimeout,
+            .httpProxyHandshakeTimeout, .socksHandshakeTimeout:
+            return true
+        default:
+            return false
+        }
     }
 }
 
