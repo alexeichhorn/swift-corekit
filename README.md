@@ -123,16 +123,14 @@ let response = try await HTTPClient.plain.send(request, timeout: .seconds(10))
 let body = try await response.data()  // or response.text()
 ```
 
-- `HTTPClient.plain` adds nothing of its own to a request: it has no timeout unless the request sets one, and a
-  refused connection fails at once. It opens a connection for every request a host is sent at once, up to 1024.
-  AsyncHTTPClient's `HTTPClient.shared` is set up like a browser: it retries a refused connection for 90 seconds, ends
-  a request after 90 seconds without data, and queues requests beyond 8 connections to a host.
-- `HTTPClient.plain(connectTimeout: .seconds(10))` makes a client like `plain` that gives up connecting after that
-  time, with `HTTPClientError.connectTimeout`. Keep it in a `static let`: a client is never shut down.
-- `send` returns the response once it has started. `timeout` limits the whole exchange, from connecting until the body
-  has been read: `data()` and `text()` fail with `HTTPClientError.deadlineExceeded` when the body is not complete by
-  then, and `HTTPClient.isTimeout(error)` recognizes that failure. AsyncHTTPClient's own deadline stops at the
-  response's first byte.
+- `HTTPClient.plain` allows 10 seconds to acquire a connection, including the TLS handshake. It opens up to 1024
+  HTTP/1.1 connections per host and reports connection failures without retrying. There is no read timeout.
+- `HTTPClient.plain(connectTimeout: .seconds(5))` creates a client with a 5-second connection timeout.
+  Use `HTTPClient.plain(connectTimeout: nil)` to leave connection timing to the operating system. Reuse the client.
+- `send` returns when the response starts. Its optional `timeout` covers the whole exchange, including connection
+  setup and reading the body. Even after `send` returns, `data()` and `text()` can throw `HTTPClientError.deadlineExceeded`.
+- `HTTPClient.isTimeout(error)` recognizes both request deadlines and timeouts while acquiring a connection.
+  A timeout alone doesn't tell you whether the server processed the request. See [HTTP timeouts](docs/http-timeouts.md).
 - A header value with a control character, such as a line break, fails `send` with `InvalidHeaderValueError`, which
   names the header and leaves its value, perhaps a credential, out of the message.
 - `request.setBearerAuth(token)` sets the `Authorization` header, and `try request.setJSONBody(value)` encodes
